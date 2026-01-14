@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>사이버펑크 파티클 - 손 제스처 인터랙션</title>
+    <style>
+        /* ===== 기본 리셋 및 전체 화면 설정 ===== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Courier New', monospace;
+            color: #00ff00;
+        }
+
+        /* ===== 웹캠 비디오 (배경) ===== */
+        #webcam {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            transform: scaleX(-1); /* 좌우 반전 */
+            z-index: 1;
+            filter: brightness(0.6) contrast(1.2);
+        }
+
+        /* ===== Three.js 캔버스 (오버레이) ===== */
+        #three-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* ===== 사이버펑크 HUD 스타일 ===== */
+        .hud {
+            position: fixed;
+            z-index: 10;
+            font-size: 14px;
+            text-shadow: 0 0 10px currentColor, 0 0 20px currentColor;
+            line-height: 1.6;
+        }
+
+        .hud-top-left {
+            top: 20px;
+            left: 20px;
+            color: #00ffcc;
+        }
+
+        .hud-bottom-left {
+            bottom: 20px;
+            left: 20px;
+            color: #ff00ff;
+        }
+
+        .hud-bottom-right {
+            bottom: 20px;
+            right: 20px;
+            text-align: right;
+            color: #ffff00;
+        }
+
+        .hud-top-right {
+            top: 20px;
+            right: 20px;
+            text-align: right;
+            color: #ff6600;
+        }
+
+        .hud-label {
+            opacity: 0.7;
+            font-size: 12px;
+        }
+
+        .hud-value {
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        /* ===== 글리치 효과 애니메이션 ===== */
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            60% { transform: translate(2px, 2px); }
+            80% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+
+        .glitch-active {
+            animation: glitch 0.1s infinite;
+        }
+
+        /* ===== 스캔라인 효과 ===== */
+        .scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+            pointer-events: none;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.1),
+                rgba(0, 0, 0, 0.1) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+        }
+
+        /* ===== 테두리 장식 ===== */
+        .border-decor {
+            position: fixed;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .border-top {
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #00ffcc, #ff00ff, #00ffcc, transparent);
+        }
+
+        .border-bottom {
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #ff00ff, #00ffcc, #ff00ff, transparent);
+        }
+
+        .border-left {
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 3px;
+            background: linear-gradient(180deg, transparent, #00ffcc, #ff00ff, #00ffcc, transparent);
+        }
+
+        .border-right {
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: 3px;
+            background: linear-gradient(180deg, transparent, #ff00ff, #00ffcc, #ff00ff, transparent);
+        }
+
+        /* ===== 로딩 오버레이 ===== */
+        #loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #00ffcc;
+            font-size: 24px;
+        }
+
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid transparent;
+            border-top: 3px solid #00ffcc;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+
+        /* ===== 코너 장식 ===== */
+        .corner {
+            position: fixed;
+            width: 50px;
+            height: 50px;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .corner-tl {
+            top: 10px;
+            left: 10px;
+            border-top: 2px solid #00ffcc;
+            border-left: 2px solid #00ffcc;
+        }
+
+        .corner-tr {
+            top: 10px;
+            right: 10px;
+            border-top: 2px solid #ff00ff;
+            border-right: 2px solid #ff00ff;
+        }
+
+        .corner-bl {
+            bottom: 10px;
+            left: 10px;
+            border-bottom: 2px solid #ff00ff;
+            border-left: 2px solid #ff00ff;
+        }
+
+        .corner-br {
+            bottom: 10px;
+            right: 10px;
+            border-bottom: 2px solid #00ffcc;
+            border-right: 2px solid #00ffcc;
+        }
+
+        /* ===== 제스처 가이드 ===== */
+        .gesture-guide {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 4;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 18px;
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
+
+        .gesture-guide.hidden {
+            opacity: 0;
+        }
+    </style>
+</head>
+<body>
+    <!-- 로딩 오버레이 -->
+    <div id="loading-overlay">
+        <div class="loading-spinner"></div>
+        <div>시스템 초기화 중...</div>
+        <div style="font-size: 14px; margin-top: 10px; opacity: 0.7;">MediaPipe 손 인식 모듈 로딩</div>
+    </div>
+
+    <!-- 웹캠 비디오 -->
+    <video id="webcam" autoplay playsinline></video>
+
+    <!-- Three.js 캔버스 -->
+    <canvas id="three-canvas"></canvas>
+
+    <!-- 스캔라인 효과 -->
+    <div class="scanlines"></div>
+
+    <!-- 테두리 장식 -->
+    <div class="border-decor border-top"></div>
+    <div class="border-decor border-bottom"></div>
+    <div class="border-decor border-left"></div>
+    <div class="border-decor border-right"></div>
+
+    <!-- 코너 장식 -->
+    <div class="corner corner-tl"></div>
+    <div class="corner corner-tr"></div>
+    <div class="corner corner-bl"></div>
+    <div class="corner corner-br"></div>
+
+    <!-- HUD 인터페이스 -->
+    <div class="hud hud-top-left">
+        <div class="hud-label">[ 시스템 ]</div>
+        <div>상태: <span id="system-status" class="hud-value">초기화</span></div>
+        <div>파티클: <span id="particle-count" class="hud-value">0</span></div>
+        <div>FPS: <span id="fps-counter" class="hud-value">0</span></div>
+        <div style="margin-top: 10px; font-size: 11px; opacity: 0.6;">
+            v2.0 | NEURAL LINK ACTIVE
+        </div>
+    </div>
+
+    <div class="hud hud-top-right">
+        <div class="hud-label">[ 현재 모드 ]</div>
+        <div id="current-mode" class="hud-value" style="font-size: 20px;">대기</div>
+        <div id="current-text" style="font-size: 12px; opacity: 0.7; margin-top: 5px;"></div>
+    </div>
+
+    <div class="hud hud-bottom-left">
+        <div class="hud-label">[ 왼손 - 텍스트 명령 ]</div>
+        <div>제스처: <span id="left-gesture" class="hud-value">없음</span></div>
+        <div style="font-size: 11px; margin-top: 5px; opacity: 0.6;">
+            ✋ 손바닥=안녕하세요 | ✌️ 브이=Gemini 3<br>
+            👌 OK=완전 대박 | ✊ 주먹=안녕히 가세요
+        </div>
+    </div>
+
+    <div class="hud hud-bottom-right">
+        <div class="hud-label">[ 오른손 - 물리엔진 ]</div>
+        <div>모드: <span id="right-mode" class="hud-value">비활성</span></div>
+        <div style="font-size: 11px; margin-top: 5px; opacity: 0.6;">
+            ✊ 주먹=블랙홀 | ✋ 손바닥=밀어내기
+        </div>
+    </div>
+
+    <!-- 제스처 가이드 (처음에만 표시) -->
+    <div class="gesture-guide" id="gesture-guide">
+        손을 카메라에 보여주세요<br>
+        <span style="font-size: 14px;">왼손: 텍스트 생성 | 오른손: 파티클 조작</span>
+    </div>
+
+    <!-- 라이브러리 로드 -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        // ===== 라이브러리 임포트 =====
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ===== 전역 상태 =====
+        const state = {
+            particleCount: 30000,
+            currentText: '',
+            targetPositions: null,
+            leftGesture: 'none',
+            rightGesture: 'none',
+            rightHandPosition: null,
+            leftHandPosition: null,
+            physicsMode: 'none', // 'blackhole', 'repulsion', 'none'
+            isGlitching: false,
+            handsDetected: false,
+            fps: 0,
+            lastTime: performance.now(),
+            frameCount: 0
+        };
+
+        // ===== 색상 설정 =====
+        const COLORS = {
+            '안녕하세요': new THREE.Color(0xffffff),    // 네온 화이트
+            'Gemini 3': new THREE.Color(0xffff00),      // 네온 옐로우
+            '완전 대박': new THREE.Color(0xff00ff),     // 네온 핑크
+            '안녕히 가세요': new THREE.Color(0x00ccff), // 네온 블루
+            'default': new THREE.Color(0x00ffcc)        // 기본 청록색
+        };
+
+        // ===== DOM 요소 =====
+        const elements = {
+            video: document.getElementById('webcam'),
+            canvas: document.getElementById('three-canvas'),
+            loading: document.getElementById('loading-overlay'),
+            systemStatus: document.getElementById('system-status'),
+            particleCount: document.getElementById('particle-count'),
+            fpsCounter: document.getElementById('fps-counter'),
+            leftGesture: document.getElementById('left-gesture'),
+            rightMode: document.getElementById('right-mode'),
+            currentMode: document.getElementById('current-mode'),
+            currentText: document.getElementById('current-text'),
+            gestureGuide: document.getElementById('gesture-guide')
+        };
+
+        // ===== Three.js 초기화 =====
+        let scene, camera, renderer, particles, particleGeometry, particleMaterial;
+        let originalPositions, currentPositions, targetPositions, velocities;
+
+        function initThreeJS() {
+            // 씬 생성
+            scene = new THREE.Scene();
+
+            // 카메라 설정
+            camera = new THREE.PerspectiveCamera(
+                75,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            camera.position.z = 50;
+
+            // 렌더러 설정 (투명 배경)
+            renderer = new THREE.WebGLRenderer({
+                canvas: elements.canvas,
+                alpha: true,
+                antialias: true
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            // 파티클 시스템 생성
+            createParticleSystem();
+
+            // 윈도우 리사이즈 핸들러
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createParticleSystem() {
+            const count = state.particleCount;
+
+            // 지오메트리 생성
+            particleGeometry = new THREE.BufferGeometry();
+
+            // 위치 배열 초기화
+            originalPositions = new Float32Array(count * 3);
+            currentPositions = new Float32Array(count * 3);
+            targetPositions = new Float32Array(count * 3);
+            velocities = new Float32Array(count * 3);
+
+            // 색상 및 크기 배열
+            const colors = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const alphas = new Float32Array(count);
+
+            const spread = 80;
+
+            for (let i = 0; i < count; i++) {
+                const i3 = i * 3;
+
+                // 랜덤 초기 위치 (화면 전체에 분포)
+                originalPositions[i3] = (Math.random() - 0.5) * spread;
+                originalPositions[i3 + 1] = (Math.random() - 0.5) * spread;
+                originalPositions[i3 + 2] = (Math.random() - 0.5) * spread * 0.5;
+
+                currentPositions[i3] = originalPositions[i3];
+                currentPositions[i3 + 1] = originalPositions[i3 + 1];
+                currentPositions[i3 + 2] = originalPositions[i3 + 2];
+
+                targetPositions[i3] = originalPositions[i3];
+                targetPositions[i3 + 1] = originalPositions[i3 + 1];
+                targetPositions[i3 + 2] = originalPositions[i3 + 2];
+
+                // 초기 속도
+                velocities[i3] = (Math.random() - 0.5) * 0.02;
+                velocities[i3 + 1] = (Math.random() - 0.5) * 0.02;
+                velocities[i3 + 2] = (Math.random() - 0.5) * 0.02;
+
+                // 기본 색상 (청록색 계열)
+                colors[i3] = 0;
+                colors[i3 + 1] = 1;
+                colors[i3 + 2] = 0.8;
+
+                // 랜덤 크기
+                sizes[i] = Math.random() * 2 + 1;
+
+                // 랜덤 투명도
+                alphas[i] = Math.random() * 0.5 + 0.5;
+            }
+
+            particleGeometry.setAttribute('position', new THREE.BufferAttribute(currentPositions, 3));
+            particleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            particleGeometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+            particleGeometry.setAttribute('alpha', new THREE.BufferAttribute(alphas, 1));
+
+            // 쉐이더 머티리얼 (글로우 효과)
+            particleMaterial = new THREE.ShaderMaterial({
+                uniforms: {
+                    time: { value: 0 },
+                    glitchIntensity: { value: 0 }
+                },
+                vertexShader: `
+                    attribute float size;
+                    attribute float alpha;
+                    attribute vec3 color;
+
+                    varying vec3 vColor;
+                    varying float vAlpha;
+
+                    uniform float time;
+                    uniform float glitchIntensity;
+
+                    void main() {
+                        vColor = color;
+                        vAlpha = alpha;
+
+                        vec3 pos = position;
+
+                        // 글리치 효과
+                        if (glitchIntensity > 0.0) {
+                            pos.x += sin(pos.y * 10.0 + time * 20.0) * glitchIntensity * 0.5;
+                            pos.y += cos(pos.x * 10.0 + time * 20.0) * glitchIntensity * 0.3;
+                        }
+
+                        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                        gl_PointSize = size * (300.0 / -mvPosition.z);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor;
+                    varying float vAlpha;
+
+                    void main() {
+                        // 원형 파티클 with 글로우
+                        float dist = length(gl_PointCoord - vec2(0.5));
+                        if (dist > 0.5) discard;
+
+                        float glow = 1.0 - dist * 2.0;
+                        glow = pow(glow, 1.5);
+
+                        gl_FragColor = vec4(vColor, vAlpha * glow);
+                    }
+                `,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+
+            particles = new THREE.Points(particleGeometry, particleMaterial);
+            scene.add(particles);
+
+            elements.particleCount.textContent = count.toLocaleString();
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ===== 텍스트 → 파티클 좌표 변환 =====
+        function getTextPixelPositions(text, color) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+
+            // 캔버스 크기 설정
+            canvas.width = 512;
+            canvas.height = 256;
+
+            // 배경 지우기
+            ctx.fillStyle = 'black';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 텍스트 그리기
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 72px Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+            // 픽셀 데이터 추출
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const pixels = imageData.data;
+
+            const positions = [];
+            const step = 3; // 샘플링 간격
+
+            for (let y = 0; y < canvas.height; y += step) {
+                for (let x = 0; x < canvas.width; x += step) {
+                    const i = (y * canvas.width + x) * 4;
+                    if (pixels[i] > 128) { // 흰색 픽셀
+                        // 3D 좌표로 변환 (-40 ~ 40 범위)
+                        const px = (x / canvas.width - 0.5) * 80;
+                        const py = -(y / canvas.height - 0.5) * 40;
+                        const pz = (Math.random() - 0.5) * 5;
+                        positions.push({ x: px, y: py, z: pz });
+                    }
+                }
+            }
+
+            return positions;
+        }
+
+        function setTextTarget(text) {
+            if (text === state.currentText) return;
+
+            state.currentText = text;
+            state.isGlitching = true;
+
+            const textPositions = getTextPixelPositions(text);
+            const color = COLORS[text] || COLORS['default'];
+
+            const positions = particleGeometry.attributes.position.array;
+            const colors = particleGeometry.attributes.color.array;
+            const count = state.particleCount;
+
+            // 타겟 위치 설정
+            for (let i = 0; i < count; i++) {
+                const i3 = i * 3;
+
+                if (i < textPositions.length) {
+                    // 텍스트 형성 파티클
+                    const pos = textPositions[i];
+                    targetPositions[i3] = pos.x;
+                    targetPositions[i3 + 1] = pos.y;
+                    targetPositions[i3 + 2] = pos.z;
+
+                    // 텍스트 색상 적용
+                    colors[i3] = color.r;
+                    colors[i3 + 1] = color.g;
+                    colors[i3 + 2] = color.b;
+                } else {
+                    // 나머지 파티클은 주변에 흩어지게
+                    const angle = Math.random() * Math.PI * 2;
+                    const radius = 45 + Math.random() * 20;
+                    targetPositions[i3] = Math.cos(angle) * radius;
+                    targetPositions[i3 + 1] = (Math.random() - 0.5) * 50;
+                    targetPositions[i3 + 2] = Math.sin(angle) * radius * 0.3;
+
+                    // 주변 파티클은 어두운 색상
+                    colors[i3] = color.r * 0.3;
+                    colors[i3 + 1] = color.g * 0.3;
+                    colors[i3 + 2] = color.b * 0.3;
+                }
+            }
+
+            particleGeometry.attributes.color.needsUpdate = true;
+
+            // 글리치 효과 타이머
+            setTimeout(() => {
+                state.isGlitching = false;
+            }, 500);
+
+            // UI 업데이트
+            elements.currentText.textContent = `"${text}"`;
+        }
+
+        function resetToFloating() {
+            if (state.currentText === '') return;
+
+            state.currentText = '';
+            state.isGlitching = true;
+
+            const colors = particleGeometry.attributes.color.array;
+            const count = state.particleCount;
+            const spread = 80;
+
+            for (let i = 0; i < count; i++) {
+                const i3 = i * 3;
+
+                // 원래 랜덤 위치로
+                targetPositions[i3] = (Math.random() - 0.5) * spread;
+                targetPositions[i3 + 1] = (Math.random() - 0.5) * spread;
+                targetPositions[i3 + 2] = (Math.random() - 0.5) * spread * 0.5;
+
+                // 기본 색상으로 복원
+                colors[i3] = 0;
+                colors[i3 + 1] = 1;
+                colors[i3 + 2] = 0.8;
+            }
+
+            particleGeometry.attributes.color.needsUpdate = true;
+
+            setTimeout(() => {
+                state.isGlitching = false;
+            }, 300);
+
+            elements.currentText.textContent = '';
+        }
+
+        // ===== MediaPipe 손 인식 초기화 =====
+        let hands;
+
+        async function initMediaPipe() {
+            // MediaPipe 스크립트 로드
+            await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
+            await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js');
+
+            hands = new Hands({
+                locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                }
+            });
+
+            hands.setOptions({
+                maxNumHands: 2,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.7,
+                minTrackingConfidence: 0.5
+            });
+
+            hands.onResults(onHandsResults);
+
+            // 카메라 시작
+            const camera = new Camera(elements.video, {
+                onFrame: async () => {
+                    await hands.send({ image: elements.video });
+                },
+                width: 1280,
+                height: 720
+            });
+
+            await camera.start();
+
+            // 로딩 완료
+            elements.loading.style.display = 'none';
+            elements.systemStatus.textContent = '온라인';
+            elements.systemStatus.style.color = '#00ff00';
+        }
+
+        function loadScript(src) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        }
+
+        // ===== 손 인식 결과 처리 =====
+        function onHandsResults(results) {
+            if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+                state.handsDetected = false;
+                state.leftGesture = 'none';
+                state.rightGesture = 'none';
+                state.physicsMode = 'none';
+                state.rightHandPosition = null;
+                state.leftHandPosition = null;
+
+                elements.leftGesture.textContent = '없음';
+                elements.rightMode.textContent = '비활성';
+                elements.currentMode.textContent = '대기';
+                elements.gestureGuide.classList.remove('hidden');
+                return;
+            }
+
+            state.handsDetected = true;
+            elements.gestureGuide.classList.add('hidden');
+
+            // 각 손 처리
+            for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+                const landmarks = results.multiHandLandmarks[i];
+                const handedness = results.multiHandedness[i].label;
+
+                // 좌우 반전 (웹캠이 반전되어 있으므로)
+                const isLeftHand = handedness === 'Right'; // 반전됨
+
+                // 손 중심 위치 계산
+                const wrist = landmarks[0];
+                const middleMcp = landmarks[9];
+                const handCenter = {
+                    x: (1 - (wrist.x + middleMcp.x) / 2) * 2 - 1, // NDC로 변환 (반전)
+                    y: -((wrist.y + middleMcp.y) / 2) * 2 + 1,
+                    z: 0
+                };
+
+                // 3D 좌표로 변환
+                const worldPos = {
+                    x: handCenter.x * 40,
+                    y: handCenter.y * 25,
+                    z: 5
+                };
+
+                // 제스처 감지
+                const gesture = detectGesture(landmarks);
+
+                if (isLeftHand) {
+                    state.leftGesture = gesture;
+                    state.leftHandPosition = worldPos;
+                    elements.leftGesture.textContent = getGestureKorean(gesture);
+
+                    // 왼손 제스처에 따른 텍스트 변경
+                    handleLeftGesture(gesture);
+                } else {
+                    state.rightGesture = gesture;
+                    state.rightHandPosition = worldPos;
+
+                    // 오른손 제스처에 따른 물리 모드
+                    handleRightGesture(gesture);
+                }
+            }
+
+            // 손이 하나만 감지된 경우 처리
+            if (results.multiHandLandmarks.length === 1) {
+                const handedness = results.multiHandedness[0].label;
+                const isLeftHand = handedness === 'Right';
+
+                if (isLeftHand) {
+                    state.rightGesture = 'none';
+                    state.physicsMode = 'none';
+                    state.rightHandPosition = null;
+                    elements.rightMode.textContent = '비활성';
+                } else {
+                    state.leftGesture = 'none';
+                    state.leftHandPosition = null;
+                    elements.leftGesture.textContent = '없음';
+                }
+            }
+        }
+
+        function detectGesture(landmarks) {
+            // 손가락 끝과 관절 인덱스
+            const fingerTips = [4, 8, 12, 16, 20];      // 엄지, 검지, 중지, 약지, 새끼
+            const fingerPips = [3, 6, 10, 14, 18];      // PIP 관절
+
+            // 각 손가락이 펴져있는지 확인
+            const fingersUp = [];
+
+            // 엄지 (특별 처리 - x 좌표 비교)
+            const thumbUp = landmarks[4].x < landmarks[3].x;
+            fingersUp.push(thumbUp);
+
+            // 나머지 손가락 (y 좌표 비교)
+            for (let i = 1; i < 5; i++) {
+                const tipY = landmarks[fingerTips[i]].y;
+                const pipY = landmarks[fingerPips[i]].y;
+                fingersUp.push(tipY < pipY);
+            }
+
+            const upCount = fingersUp.filter(x => x).length;
+
+            // OK 사인 감지 (엄지와 검지 끝이 가까움)
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+            const okDistance = Math.sqrt(
+                Math.pow(thumbTip.x - indexTip.x, 2) +
+                Math.pow(thumbTip.y - indexTip.y, 2)
+            );
+
+            if (okDistance < 0.05 && fingersUp[2] && fingersUp[3] && fingersUp[4]) {
+                return 'ok';
+            }
+
+            // 브이 사인 (검지, 중지만 펴짐)
+            if (fingersUp[1] && fingersUp[2] && !fingersUp[3] && !fingersUp[4]) {
+                return 'victory';
+            }
+
+            // 손바닥 펴기 (4개 이상 펴짐)
+            if (upCount >= 4) {
+                return 'open';
+            }
+
+            // 주먹 (1개 이하 펴짐)
+            if (upCount <= 1) {
+                return 'fist';
+            }
+
+            return 'other';
+        }
+
+        function getGestureKorean(gesture) {
+            const map = {
+                'open': '손바닥 ✋',
+                'victory': '브이 ✌️',
+                'ok': 'OK 👌',
+                'fist': '주먹 ✊',
+                'other': '기타',
+                'none': '없음'
+            };
+            return map[gesture] || gesture;
+        }
+
+        function handleLeftGesture(gesture) {
+            switch (gesture) {
+                case 'open':
+                    setTextTarget('안녕하세요');
+                    elements.currentMode.textContent = '인사 모드';
+                    break;
+                case 'victory':
+                    setTextTarget('Gemini 3');
+                    elements.currentMode.textContent = '제미니 모드';
+                    break;
+                case 'ok':
+                    setTextTarget('완전 대박');
+                    elements.currentMode.textContent = '대박 모드';
+                    break;
+                case 'fist':
+                    setTextTarget('안녕히 가세요');
+                    elements.currentMode.textContent = '작별 모드';
+                    break;
+                default:
+                    if (state.rightGesture === 'none') {
+                        resetToFloating();
+                        elements.currentMode.textContent = '대기';
+                    }
+            }
+        }
+
+        function handleRightGesture(gesture) {
+            switch (gesture) {
+                case 'fist':
+                    state.physicsMode = 'blackhole';
+                    elements.rightMode.textContent = '블랙홀 🕳️';
+                    break;
+                case 'open':
+                    state.physicsMode = 'repulsion';
+                    elements.rightMode.textContent = '밀어내기 💨';
+                    break;
+                default:
+                    state.physicsMode = 'none';
+                    elements.rightMode.textContent = '비활성';
+            }
+        }
+
+        // ===== 애니메이션 루프 =====
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = performance.now() * 0.001;
+            const positions = particleGeometry.attributes.position.array;
+            const count = state.particleCount;
+
+            // 글리치 강도 업데이트
+            particleMaterial.uniforms.time.value = time;
+            particleMaterial.uniforms.glitchIntensity.value = state.isGlitching ? 0.3 : 0;
+
+            // 파티클 업데이트
+            for (let i = 0; i < count; i++) {
+                const i3 = i * 3;
+
+                let tx = targetPositions[i3];
+                let ty = targetPositions[i3 + 1];
+                let tz = targetPositions[i3 + 2];
+
+                // 물리 효과 적용
+                if (state.physicsMode !== 'none' && state.rightHandPosition) {
+                    const dx = positions[i3] - state.rightHandPosition.x;
+                    const dy = positions[i3 + 1] - state.rightHandPosition.y;
+                    const dz = positions[i3 + 2] - state.rightHandPosition.z;
+                    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+                    if (state.physicsMode === 'blackhole' && dist > 1) {
+                        // 블랙홀 - 손 위치로 끌어당김
+                        const force = Math.min(50 / (dist * dist), 2);
+                        tx = positions[i3] - dx * force * 0.1;
+                        ty = positions[i3 + 1] - dy * force * 0.1;
+                        tz = positions[i3 + 2] - dz * force * 0.1;
+                    } else if (state.physicsMode === 'repulsion' && dist < 30) {
+                        // 밀어내기 - 손에서 멀어짐
+                        const force = Math.max((30 - dist) / 30, 0) * 2;
+                        tx = positions[i3] + (dx / dist) * force * 3;
+                        ty = positions[i3 + 1] + (dy / dist) * force * 3;
+                        tz = positions[i3 + 2] + (dz / dist) * force * 3;
+                    }
+                }
+
+                // Lerp로 부드러운 이동
+                const lerpFactor = 0.05;
+                positions[i3] += (tx - positions[i3]) * lerpFactor;
+                positions[i3 + 1] += (ty - positions[i3 + 1]) * lerpFactor;
+                positions[i3 + 2] += (tz - positions[i3 + 2]) * lerpFactor;
+
+                // 텍스트가 없을 때 눈처럼 흩날리는 효과
+                if (state.currentText === '' && state.physicsMode === 'none') {
+                    positions[i3] += Math.sin(time + i * 0.01) * 0.02;
+                    positions[i3 + 1] += Math.cos(time * 0.7 + i * 0.01) * 0.02 - 0.01; // 약간 아래로
+                    positions[i3 + 2] += Math.sin(time * 0.5 + i * 0.01) * 0.01;
+
+                    // 화면 밖으로 나가면 위에서 다시
+                    if (positions[i3 + 1] < -40) {
+                        positions[i3 + 1] = 40;
+                        positions[i3] = (Math.random() - 0.5) * 80;
+                    }
+                }
+            }
+
+            particleGeometry.attributes.position.needsUpdate = true;
+
+            // 카메라 약간 흔들림
+            camera.position.x = Math.sin(time * 0.3) * 0.5;
+            camera.position.y = Math.cos(time * 0.2) * 0.3;
+
+            // 렌더링
+            renderer.render(scene, camera);
+
+            // FPS 계산
+            state.frameCount++;
+            const now = performance.now();
+            if (now - state.lastTime >= 1000) {
+                state.fps = state.frameCount;
+                state.frameCount = 0;
+                state.lastTime = now;
+                elements.fpsCounter.textContent = state.fps;
+            }
+        }
+
+        // ===== 초기화 및 시작 =====
+        async function init() {
+            console.log('🚀 사이버펑크 파티클 시스템 초기화 중...');
+
+            try {
+                initThreeJS();
+                console.log('✅ Three.js 초기화 완료');
+
+                await initMediaPipe();
+                console.log('✅ MediaPipe 초기화 완료');
+
+                animate();
+                console.log('✅ 애니메이션 시작');
+
+            } catch (error) {
+                console.error('❌ 초기화 오류:', error);
+                elements.loading.innerHTML = `
+                    <div style="color: #ff0000;">
+                        오류 발생: ${error.message}<br>
+                        <span style="font-size: 14px;">웹캠 권한을 확인해주세요.</span>
+                    </div>
+                `;
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
